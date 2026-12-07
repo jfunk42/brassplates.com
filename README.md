@@ -40,6 +40,42 @@ Add or edit entries in `data/cfm.json`. Each entry should include:
   `data/files/`, limited to 1 MB, and overwrite an existing file with the same name.
   File `title` and `description` values are optional; the filename is shown when no title is set.
 
+### Weekly alignment with Come, Follow Me
+
+`scripts/align_cfm_week.py` uses Python's standard library and the Gemini API to check
+Monday–Sunday weeks against the official
+[2026 Old Testament manual](https://www.churchofjesuschrist.org/study/manual/come-follow-me-for-home-and-church-old-testament-2026?lang=eng)
+and
+[2027 New Testament manual](https://www.churchofjesuschrist.org/study/manual/come-follow-me-for-home-and-church-new-testament-2027?lang=eng).
+It keeps correct entries, corrects mismatched scripture pairs and connecting thoughts,
+and creates missing dates. Existing files, videos, and entries outside the week are preserved.
+
+Set `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) in the environment, or supply an environment
+file stored **outside the repository**, such as `~/.config/gemini.env`:
+
+```sh
+# Preview an explicit week without modifying data/cfm.json.
+python3 scripts/align_cfm_week.py --week 2026-12-07 --env-file ~/.config/gemini.env --dry-run
+
+# Check and save next week's entries (the next Monday through Sunday).
+python3 scripts/align_cfm_week.py --env-file ~/.config/gemini.env
+```
+
+`--week` accepts any date within the desired week. `--model` or `GEMINI_MODEL` overrides
+the default `gemini-3.5-flash`. Both normal runs and previews call Gemini for the alignment
+decisions and generation, then make a second Gemini call to verify the proposed entries
+against the lesson and fetched scripture texts. It asks Gemini to correct a rejected
+proposal once before giving up. These calls may incur API charges.
+Unresolved verification failures or source/API errors leave the data file unchanged.
+Successful runs update only the local JSON file; they do not publish to GitHub.
+
+Run the offline regression tests, or a single test:
+
+```sh
+python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -k test_year_boundary_uses_next_year_manual -v
+```
+
 ## Publish
 
 1. Push this folder to the `brassplates.com` repository on GitHub.
