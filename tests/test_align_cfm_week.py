@@ -140,6 +140,40 @@ class DateAndSourceTests(unittest.TestCase):
         with patch.object(align, "fetch_html", return_value=html):
             self.assertEqual(align.load_bom_books(), ["/study/scriptures/bofm/moro"])
 
+    def test_grouped_numbered_books_assign_all_named_books(self):
+        for heading, slug, paths, excluded in (
+            ("1 and 2 Thessalonians", "1-thes", ("1-thes/5", "2-thes/3"), "3-thes/1"),
+            ("1 and 2 Peter", "1-pet", ("1-pet/5", "2-pet/3"), "3-pet/1"),
+            ("1–3 John", "1-jn", ("1-jn/5", "2-jn/1", "3-jn/1"), "4-jn/1"),
+        ):
+            page = align.Page(
+                f'<article><h1><a href="/study/scriptures/nt/{slug}/1">{heading}</a></h1></article>',
+                article_only=True,
+            )
+            source = align.Lesson(MONDAY, MONDAY + dt.timedelta(days=6), "", "", page)
+            for path in paths:
+                with self.subTest(heading=heading, path=path):
+                    self.assertTrue(align.within_reading(
+                        f"{align.CHURCH}/study/scriptures/nt/{path}", source
+                    ))
+            self.assertFalse(align.within_reading(
+                f"{align.CHURCH}/study/scriptures/nt/{excluded}", source
+            ))
+
+    def test_split_numbered_book_heading_does_not_limit_first_book_to_chapter_one(self):
+        page = align.Page(
+            '<article><h1><a href="/study/scriptures/nt/1-tim/1">1</a> and '
+            '<a href="/study/scriptures/nt/2-tim/1">2 Timothy</a></h1></article>',
+            article_only=True,
+        )
+        source = align.Lesson(MONDAY, MONDAY + dt.timedelta(days=6), "", "", page)
+        self.assertTrue(align.within_reading(
+            f"{align.CHURCH}/study/scriptures/nt/1-tim/6", source
+        ))
+        self.assertFalse(align.within_reading(
+            f"{align.CHURCH}/study/scriptures/nt/1-cor/6", source
+        ))
+
 
 class PlanTests(unittest.TestCase):
     def test_update_and_add_preserve_resources_and_other_dates(self):

@@ -268,8 +268,32 @@ def within_reading(url, lesson):
         )
     for link in primary:
         assigned_book, assigned_chapter = scripture_path(link.url).rsplit("/", 1)
+        numbered_book = re.fullmatch(r"(.*/)([1-3])(-[a-z0-9-]+)", assigned_book)
+        grouped_books = re.fullmatch(
+            r"([1-3])\s*(and|[-\u2013\u2014])\s*([1-3])\s+[A-Za-z ]+",
+            link.text,
+        )
+        if numbered_book and grouped_books:
+            first, separator, last = grouped_books.groups()
+            ordinals = {int(first), int(last)} if separator == "and" else range(
+                int(first), int(last) + 1
+            )
+            if book in {
+                f"{numbered_book[1]}{ordinal}{numbered_book[3]}" for ordinal in ordinals
+            }:
+                return True
+            continue
         if assigned_book != book:
             continue
+        if (
+            numbered_book
+            and link.text == numbered_book[2]
+            and re.search(
+                rf"\b{numbered_book[2]}\s*(?:and|[-\u2013\u2014])\s*[1-3]\s+[A-Za-z]",
+                lesson.page.heading,
+            )
+        ):
+            return True
         if ":" in link.text:
             if assigned_chapter == chapter:
                 return True

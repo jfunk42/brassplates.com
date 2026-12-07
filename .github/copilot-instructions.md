@@ -75,7 +75,9 @@ python3 scripts/align_cfm_week.py --week 2026-12-07 --env-file ~/.config/gemini.
   outside the repository, which is uploaded as a whole by Pages.
 - The script fetches the actual lesson and validates primary chapter ranges
   (including gaps), scripture URLs, and verse existence. Supporting cross-references
-  do not expand the assignment. Holiday/introduction lessons without primary
+  do not expand the assignment. A single heading link can name multiple numbered
+  books (for example, `1 and 2 Peter` or `1–3 John`); all named books are assigned.
+  Holiday/introduction lessons without primary
   chapter headings use explicitly linked lesson passages.
 - It makes a second Gemini request to review the entries against actual scripture
   texts before an atomic write, with one Gemini correction attempt if validation
