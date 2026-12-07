@@ -22,6 +22,8 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 CHURCH = "https://www.churchofjesuschrist.org"
 MANUALS = {
+    2024: f"{CHURCH}/study/manual/come-follow-me-for-home-and-church-book-of-mormon-2024",
+    2025: f"{CHURCH}/study/manual/come-follow-me-for-home-and-church-doctrine-and-covenants-2025",
     2026: f"{CHURCH}/study/manual/come-follow-me-for-home-and-church-old-testament-2026",
     2027: f"{CHURCH}/study/manual/come-follow-me-for-home-and-church-new-testament-2027",
 }
@@ -45,7 +47,18 @@ DATE_RANGE = re.compile(
     rf"(?:({MONTH_PATTERN})\s+)?(\d{{1,2}})\b"
 )
 SCRIPTURE_PATH = re.compile(
-    r"^/study/scriptures/(ot|nt|bofm|pgp|dc-testament)/([a-z0-9-]+)/([1-9]\d*)$"
+    r"^/study/scriptures/(?:(ot|nt|bofm|pgp|dc-testament)/([a-z0-9-]+)/([1-9]\d*)"
+    r"|bofm/(?:bofm-title|introduction|three|eight|js)"
+    r"|the-restoration-of-the-fulness-of-the-gospel-of-jesus-christ/"
+    r"a-bicentennial-proclamation-to-the-world"
+    r"|the-family-a-proclamation-to-the-world/the-family-a-proclamation-to-the-world)$"
+)
+BOM_BOOKS = (
+    ("1 Nephi", "1-ne"), ("2 Nephi", "2-ne"), ("Jacob", "jacob"),
+    ("Enos", "enos"), ("Jarom", "jarom"), ("Omni", "omni"),
+    ("Words of Mormon", "w-of-m"), ("Mosiah", "mosiah"), ("Alma", "alma"),
+    ("Helaman", "hel"), ("3 Nephi", "3-ne"), ("4 Nephi", "4-ne"),
+    ("Mormon", "morm"), ("Ether", "ether"), ("Moroni", "moro"),
 )
 ENTRY_SCHEMA = {
     "type": "OBJECT",
@@ -130,6 +143,8 @@ class Page(HTMLParser):
             self.parts.append("\n")
             if self.anchor:
                 self.anchor[1].append(" ")
+        if tag == "p" and re.fullmatch(r"p[1-9]\d*", attrs.get("id", "")):
+            self.parts.append(f"[{attrs['id']}] ")
 
     def handle_endtag(self, tag):
         if self.article_only and not self.article_depth:
@@ -222,7 +237,9 @@ def load_lesson(monday):
         index = Page(fetch_html(f"{manual}?lang=eng"))
         for link in index.links:
             path = urlsplit(link.url)
-            if not re.fullmatch(re.escape(urlsplit(manual).path) + r"/\d{2}", path.path):
+            if not re.fullmatch(
+                re.escape(urlsplit(manual).path) + r"/\d{2}(?:-[a-z0-9-]+)?", path.path
+            ):
                 continue
             if path.netloc != urlsplit(CHURCH).netloc:
                 continue
@@ -233,7 +250,8 @@ def load_lesson(monday):
     if len(matches) != 1:
         raise AlignmentError(
             f"Expected one official lesson for {monday} through {sunday}; "
-            f"found {len(matches)} in the supported 2026/2027 manuals."
+            f"found {len(matches)} in the supported "
+            f"{'/'.join(map(str, sorted(MANUALS)))} manuals."
         )
     url, title = next(iter(matches.items()))
     page = Page(fetch_html(url), article_only=True)
@@ -249,16 +267,40 @@ def scripture_path(url):
         or parsed.netloc != urlsplit(CHURCH).netloc
         or not SCRIPTURE_PATH.fullmatch(parsed.path)
     ):
-        raise AlignmentError(f"Expected an official scripture chapter URL: {url}")
+        raise VerificationError(f"Expected an official scripture chapter or assigned document URL: {url}")
     return parsed.path
 
 
 def within_reading(url, lesson):
     path = scripture_path(url)
+    if SCRIPTURE_PATH.fullmatch(path).group(3) is None:
+        primary_chapters = any(
+            (match := SCRIPTURE_PATH.fullmatch(urlsplit(link.url).path)) and match.group(3)
+            for link in lesson.page.heading_links
+        )
+        links = lesson.page.heading_links if primary_chapters else lesson.page.links
+        return any(urlsplit(link.url).path == path for link in links)
     book, chapter = path.rsplit("/", 1)
+    names = "|".join(re.escape(name) for name, _ in BOM_BOOKS)
+    cross_book = re.fullmatch(
+        rf"({names})(?:\s+(\d+))?\s*[-\u2013\u2014]\s*"
+        rf"({names})(?:\s+(\d+))?", lesson.page.heading
+    )
+    if cross_book:
+        first, start, last, end = cross_book.groups()
+        names_to_index = {name: index for index, (name, _) in enumerate(BOM_BOOKS)}
+        first_index, last_index = names_to_index[first], names_to_index[last]
+        for index in range(first_index, last_index + 1):
+            if book == f"/study/scriptures/bofm/{BOM_BOOKS[index][1]}":
+                return (
+                    (index != first_index or int(chapter) >= int(start or 1))
+                    and (index != last_index or end is None or int(chapter) <= int(end))
+                )
+        return False
     primary = [
         link for link in lesson.page.heading_links
         if SCRIPTURE_PATH.fullmatch(urlsplit(link.url).path)
+        and SCRIPTURE_PATH.fullmatch(urlsplit(link.url).path).group(3)
     ]
     # Holiday/introduction lessons have no chapter assignment in their heading.
     if not primary:
@@ -420,6 +462,7 @@ def load_bom_books():
     books = sorted({
         urlsplit(link.url).path.rsplit("/", 1)[0] for link in page.links
         if SCRIPTURE_PATH.fullmatch(urlsplit(link.url).path)
+        and SCRIPTURE_PATH.fullmatch(urlsplit(link.url).path).group(3)
         and urlsplit(link.url).path.startswith("/study/scriptures/bofm/")
     })
     if not books:
@@ -449,6 +492,8 @@ def generate_plan(gemini, lesson, entries, bom_books, feedback=None):
         "Return exactly one day per requested date, with a brief factual reason for its action. "
         "Do not return attachments or any other entry fields. Use complete official HTTPS "
         "chapter URLs with lang=eng, id=<verse or verse-range>, and #p<first verse>. "
+        "For an assigned proclamation or introductory document use its official document URL with paragraph "
+        "numbers in id and #p<first paragraph>, and label the reference as paragraphs. "
         "Changed passages should use one chapter and a contiguous verse range. "
         "The book_of_mormon_reference_url must use /study/scriptures/bofm/, never "
         "/nt/, /ot/, /pgp/, or /dc-testament/. "
@@ -463,7 +508,9 @@ def generate_plan(gemini, lesson, entries, bom_books, feedback=None):
     if feedback:
         prompt += (
             "\nA previous proposal failed verification. Correct the following issue "
-            "and return a new complete seven-day plan:\n" + feedback
+            "and return a new complete seven-day plan. Retain the previous proposal's "
+            "unaffected passages and thoughts where possible; use the supplied actual "
+            "texts and [pN] IDs to correct rejected references precisely:\n" + feedback
         )
     return gemini.generate(prompt, PLAN_SCHEMA)
 
@@ -499,7 +546,10 @@ def apply_plan(plan, entries, lesson):
         if action == "keep" and any(entry[field] != previous.get(field) for field in FIELDS):
             raise VerificationError(f"Gemini tried to change a kept entry for {date}.")
         bom_path = scripture_path(entry["book_of_mormon_reference_url"])
-        if not bom_path.startswith("/study/scriptures/bofm/"):
+        if (
+            not bom_path.startswith("/study/scriptures/bofm/")
+            or SCRIPTURE_PATH.fullmatch(bom_path).group(3) is None
+        ):
             raise VerificationError(
                 f"The Book of Mormon reference for {date} is not in the Book of Mormon: "
                 f"{entry['book_of_mormon_reference_url']}"
@@ -566,8 +616,11 @@ def review_entries(gemini, entries, lesson, scriptures):
         "(not just a supporting cross-reference), including any verse limits and gaps. "
         "For a holiday/introduction without assigned chapters, require a passage explicitly "
         "recommended in that lesson. Verify both textual references match their URLs and "
-        "selected verses, the Book of Mormon passage is correct, and each original "
+        "selected verses (or paragraphs for an assigned document), "
+        "the Book of Mormon passage is correct, and each original "
         "connecting thought is accurate and supported by both passages. "
+        "The [pN] markers identify the official URL paragraph/verse IDs; use those "
+        "IDs rather than counting visible paragraphs, headings, or signatures. "
         "Return valid=true with issues=[] only if all seven are correct; otherwise "
         "return valid=false with specific issues. Do not generate replacements in this review.\n"
         f"Official lesson: {source_context(lesson)}\n"
@@ -633,6 +686,8 @@ def main(argv=None):
         bom_books = load_bom_books()
         feedback = None
         for attempt in range(2):
+            plan = None
+            scriptures = None
             try:
                 plan = generate_plan(gemini, lesson, entries, bom_books, feedback)
                 updated, changes = apply_plan(plan, entries, lesson)
@@ -642,7 +697,11 @@ def main(argv=None):
             except VerificationError as error:
                 if attempt:
                     raise
-                feedback = str(error)
+                feedback = json.dumps({
+                    "error": str(error),
+                    "previous_proposal": plan,
+                    "actual_scripture_texts": scriptures,
+                }, ensure_ascii=False)
                 print(f"Verification failed: {error}\nAsking Gemini to correct the plan once.",
                       file=sys.stderr, flush=True)
         print("Gemini verification passed.")

@@ -56,8 +56,9 @@ changes. Publishing is a real GitHub write, not a local preview.
 
 ## Weekly scripture alignment
 
-Use `scripts/align_cfm_week.py` to maintain the daily data against the official 2026
-Old Testament and 2027 New Testament Come, Follow Me manuals:
+Use `scripts/align_cfm_week.py` to maintain the daily data against the official
+2024 Book of Mormon, 2025 Doctrine and Covenants, 2026 Old Testament, and 2027
+New Testament Come, Follow Me manuals:
 
 ```sh
 python3 scripts/align_cfm_week.py --week 2026-12-07 --env-file ~/.config/gemini.env --dry-run
@@ -68,6 +69,8 @@ python3 scripts/align_cfm_week.py --week 2026-12-07 --env-file ~/.config/gemini.
   An explicit date selects its containing Monday-based week. Match the official
   lesson date range, not a calendar week number or the date's year alone: for
   example, December 28, 2026 uses the first lesson in the 2027 manual.
+  The 2025 manual uses descriptive lesson slugs after the two-digit lesson number;
+  preserve those official paths rather than constructing numeric-only URLs.
 - All scripture interpretation, alignment decisions, and generated text must use
   Gemini, not another model or hardcoded replacement content. Credentials come
   from `GEMINI_API_KEY`/`GOOGLE_API_KEY` or `--env-file`; the default model is
@@ -77,11 +80,16 @@ python3 scripts/align_cfm_week.py --week 2026-12-07 --env-file ~/.config/gemini.
   (including gaps), scripture URLs, and verse existence. Supporting cross-references
   do not expand the assignment. A single heading link can name multiple numbered
   books (for example, `1 and 2 Peter` or `1–3 John`); all named books are assigned.
+  Cross-book Book of Mormon ranges include intermediate books and chapters.
+  Assigned introductory documents and proclamations use official document
+  URLs and paragraph selections, verified like scripture verse selections. Preserve
+  `[pN]` IDs in fetched text so Gemini checks URL anchors, not visible paragraph counts.
   Holiday/introduction lessons without primary
   chapter headings use explicitly linked lesson passages.
 - It makes a second Gemini request to review the entries against actual scripture
   texts before an atomic write, with one Gemini correction attempt if validation
-  rejects a proposal. Canonical Book of Mormon URL prefixes come from the official
+  rejects a proposal. Corrections receive the previous proposal and available fetched
+  scripture texts so valid passages can be retained. Canonical Book of Mormon URL prefixes come from the official
   scripture index, not inferred full book names. Preserve aligned entries, attachments,
   extra metadata, and dates outside the selected week. Missing dates receive
   empty resource arrays. Failures must leave the JSON untouched.

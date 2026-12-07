@@ -88,12 +88,41 @@ class DateAndSourceTests(unittest.TestCase):
             with self.assertRaisesRegex(align.AlignmentError, "found 0"):
                 align.load_lesson(MONDAY)
 
+    def test_historical_manuals_and_descriptive_lesson_slugs(self):
+        for monday, year, slug, title in (
+            (dt.date(2024, 1, 1), 2024, "01", "January 1–7 Introductory Pages"),
+            (dt.date(2024, 12, 30), 2025, "01-the-restoration",
+             "December 30–January 5 The Restoration"),
+            (dt.date(2025, 1, 6), 2025, "02-doctrine-and-covenants-1",
+             "January 6–12 Doctrine and Covenants 1"),
+        ):
+            url = f"{align.MANUALS[year]}/{slug}?lang=eng"
+            index = f'<a href="{url}">{title}</a>'
+
+            def fetch(source):
+                if source == url:
+                    return LESSON_HTML
+                return index if source == f"{align.MANUALS[year]}?lang=eng" else ""
+
+            with self.subTest(monday=monday), patch.object(align, "fetch_html", side_effect=fetch):
+                result = align.load_lesson(monday)
+                self.assertEqual(result.url, url)
+                self.assertEqual(result.sunday, monday + dt.timedelta(days=6))
+
     def test_article_excludes_navigation_and_scripts(self):
         page = lesson().page
         self.assertEqual(page.heading, "Haggai 1–2; Zechariah 1–4; 7–14")
         self.assertNotIn("Navigation", page.text)
         self.assertNotIn("script text", page.text)
         self.assertEqual(len(page.heading_links), 3)
+
+    def test_scripture_text_preserves_official_paragraph_ids(self):
+        page = align.Page(
+            '<article><h1>A title</h1><p id="p4">Selected text.</p>'
+            '<p id="p8">Later text.</p></article>', article_only=True,
+        )
+        self.assertIn("[p4] Selected text.", page.text)
+        self.assertIn("[p8] Later text.", page.text)
 
     def test_toc_keeps_date_separate_from_numbered_book_names(self):
         page = align.Page(
@@ -130,6 +159,75 @@ class DateAndSourceTests(unittest.TestCase):
             source = align.Lesson(MONDAY, MONDAY + dt.timedelta(days=6), "", "", page)
             self.assertTrue(align.within_reading(f"{align.CHURCH}/study/scriptures/{path}", source))
             self.assertFalse(align.within_reading(f"{align.CHURCH}/study/scriptures/nt/acts/2", source))
+
+    def test_cross_book_assignments_include_intermediate_books_and_chapters(self):
+        for heading, included, excluded in (
+            ("Enos–Words of Mormon", ("enos/1", "jarom/1", "omni/1", "w-of-m/1"),
+             ("jacob/7", "mosiah/1")),
+            ("Mosiah 29–Alma 4", ("mosiah/29", "alma/1", "alma/4"),
+             ("mosiah/28", "alma/5")),
+            ("3 Nephi 27–4 Nephi", ("3-ne/27", "3-ne/28", "3-ne/30", "4-ne/1"),
+             ("3-ne/26", "morm/1")),
+        ):
+            page = align.Page(f"<article><h1>{heading}</h1></article>", article_only=True)
+            source = align.Lesson(MONDAY, MONDAY + dt.timedelta(days=6), "", "", page)
+            for paths, expected in ((included, True), (excluded, False)):
+                for path in paths:
+                    with self.subTest(heading=heading, path=path):
+                        self.assertEqual(align.within_reading(
+                            f"{align.CHURCH}/study/scriptures/bofm/{path}", source
+                        ), expected)
+
+    def test_assigned_proclamation_supports_verified_paragraphs(self):
+        path = ("/study/scriptures/the-family-a-proclamation-to-the-world/"
+                "the-family-a-proclamation-to-the-world")
+        page = align.Page(
+            f'<article><h1><a href="{path}">The Family: A Proclamation to the World'
+            '</a></h1></article>', article_only=True,
+        )
+        source = align.Lesson(MONDAY, MONDAY + dt.timedelta(days=6), "", "", page)
+        url = f"{align.CHURCH}{path}?lang=eng&id=1#p1"
+        self.assertTrue(align.within_reading(url, source))
+        self.assertFalse(align.within_reading(url, lesson()))
+        proposed = entry(MONDAY.isoformat())
+        proposed["come_follow_me_reference_url"] = url
+        with patch.object(align, "fetch_html", return_value=(
+            '<article><p id="p1">One</p><p id="p10">Ten</p></article>'
+        )):
+            self.assertEqual(len(align.scripture_context([proposed], source)), 2)
+            proposed["come_follow_me_reference_url"] = url.replace("id=1#p1", "id=2#p2")
+            with self.assertRaisesRegex(align.VerificationError, "nonexistent verses"):
+                align.scripture_context([proposed], source)
+
+    def test_introductory_documents_and_linked_chapters(self):
+        prefix = "/study/scriptures/bofm/"
+        page = align.Page(
+            f'<article><h1><a href="{prefix}bofm-title">Introductory Pages</a></h1>'
+            f'<a href="{prefix}three">Three Witnesses</a>'
+            f'<a href="{prefix}1-ne/1">1 Nephi 1</a></article>', article_only=True,
+        )
+        source = align.Lesson(MONDAY, MONDAY + dt.timedelta(days=6), "", "", page)
+        for path in ("bofm-title", "three", "1-ne/1"):
+            self.assertTrue(align.within_reading(f"{align.CHURCH}{prefix}{path}", source))
+        self.assertFalse(align.within_reading(f"{align.CHURCH}{prefix}eight", source))
+        self.assertFalse(align.within_reading(f"{align.CHURCH}{prefix}three", lesson()))
+        with patch.object(align, "fetch_html", return_value=(
+            f'<article><a href="{prefix}three">Witnesses</a>'
+            f'<a href="{prefix}1-ne/1">1 Nephi</a></article>'
+        )):
+            self.assertEqual(align.load_bom_books(), [f"{prefix}1-ne"])
+
+    def test_restoration_proclamation_uses_its_linked_canonical_path(self):
+        path = ("/study/scriptures/the-restoration-of-the-fulness-of-the-gospel-of-jesus-christ/"
+                "a-bicentennial-proclamation-to-the-world")
+        page = align.Page(
+            '<article><h1>The Restoration</h1>'
+            f'<a href="{path}">Restoration proclamation</a></article>', article_only=True,
+        )
+        source = align.Lesson(MONDAY, MONDAY + dt.timedelta(days=6), "", "", page)
+        self.assertTrue(align.within_reading(f"{align.CHURCH}{path}", source))
+        with self.assertRaises(align.VerificationError):
+            align.scripture_path(f"{align.CHURCH}/study/scriptures/history{path}")
 
     def test_book_of_mormon_url_prefixes_come_from_the_official_index(self):
         html = (
@@ -236,7 +334,7 @@ class PlanTests(unittest.TestCase):
 
     def test_scripture_urls_must_use_the_official_host(self):
         for host in ("evil.example", "www.churchofjesuschrist.org.evil.example"):
-            with self.assertRaises(align.AlignmentError):
+            with self.assertRaises(align.VerificationError):
                 align.scripture_path(f"https://{host}/study/scriptures/ot/hag/1")
 
 
@@ -336,6 +434,30 @@ class VerificationAndWriteTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(len(json.loads(path.read_text())), 7)
             self.assertIn("outside the weekly reading", generate.call_args_list[1].args[0])
+
+    def test_review_correction_receives_previous_proposal_and_actual_texts(self):
+        texts = {"official-document": "[p6] The actual selected paragraph."}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "cfm.json"
+            path.write_bytes(b"[]\n")
+            with (
+                patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+                patch.object(align, "load_lesson", return_value=lesson()),
+                patch.object(align, "load_bom_books", return_value=["/study/scriptures/bofm/mosiah"]),
+                patch.object(align, "scripture_context", return_value=texts),
+                patch.object(align.Gemini, "generate", side_effect=[
+                    plan(), {"valid": False, "issues": ["Wrong paragraph."]},
+                    plan(), {"valid": True, "issues": []},
+                ]) as generate,
+                patch("sys.stdout", new_callable=io.StringIO),
+                patch("sys.stderr", new_callable=io.StringIO),
+            ):
+                code = align.main(["--week", "2026-12-07", "--data-file", str(path)])
+            self.assertEqual(code, 0)
+            correction = generate.call_args_list[2].args[0]
+            self.assertIn("[p6] The actual selected paragraph.", correction)
+            self.assertIn('"previous_proposal"', correction)
+            self.assertIn("Wrong paragraph.", correction)
 
     def test_env_file_is_read_as_data_not_shell_code(self):
         with tempfile.TemporaryDirectory() as directory:

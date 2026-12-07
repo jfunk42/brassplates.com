@@ -44,11 +44,15 @@ Add or edit entries in `data/cfm.json`. Each entry should include:
 
 `scripts/align_cfm_week.py` uses Python's standard library and the Gemini API to check
 Monday–Sunday weeks against the official
+[2024 Book of Mormon manual](https://www.churchofjesuschrist.org/study/manual/come-follow-me-for-home-and-church-book-of-mormon-2024?lang=eng),
+[2025 Doctrine and Covenants manual](https://www.churchofjesuschrist.org/study/manual/come-follow-me-for-home-and-church-doctrine-and-covenants-2025?lang=eng),
 [2026 Old Testament manual](https://www.churchofjesuschrist.org/study/manual/come-follow-me-for-home-and-church-old-testament-2026?lang=eng)
 and
 [2027 New Testament manual](https://www.churchofjesuschrist.org/study/manual/come-follow-me-for-home-and-church-new-testament-2027?lang=eng).
 It keeps correct entries, corrects mismatched scripture pairs and connecting thoughts,
 and creates missing dates. Existing files, videos, and entries outside the week are preserved.
+Cross-book reading ranges are supported; assigned introductory documents and proclamations
+use paragraph selections checked against their official text and URL anchors.
 
 Set `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) in the environment, or supply an environment
 file stored **outside the repository**, such as `~/.config/gemini.env`:
