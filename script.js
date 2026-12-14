@@ -43,7 +43,7 @@ function trackAnalyticsEvent(eventName, parameters) {
 function trackDateView(date) {
   trackAnalyticsEvent("date_view", {
     selected_date: date,
-    has_entry: state.entriesByDate.has(date),
+    has_entry: Boolean(getReaderEntry(date)),
   });
 }
 
@@ -244,6 +244,33 @@ function rebuildEntriesState(entries) {
   state.entries = sortedEntries;
   state.availableDates = sortedEntries.map((entry) => entry.date);
   state.entriesByDate = new Map(sortedEntries.map((entry) => [entry.date, entry]));
+}
+
+function getReaderEntry(date) {
+  const exactEntry = state.entriesByDate.get(date);
+  if (exactEntry) {
+    return exactEntry;
+  }
+
+  const year = Number(date.slice(0, 4));
+  const monthDay = date.slice(4);
+  let closestEntry;
+  let closestDistance = Infinity;
+
+  // Entries are date-sorted, so equally close years favor the earlier lesson.
+  for (const entry of state.entries) {
+    if (entry.date.slice(4) !== monthDay) {
+      continue;
+    }
+
+    const distance = Math.abs(Number(entry.date.slice(0, 4)) - year);
+    if (distance % 4 === 0 && distance < closestDistance) {
+      closestEntry = entry;
+      closestDistance = distance;
+    }
+  }
+
+  return closestEntry;
 }
 
 function cloneEntries(entries) {
@@ -545,10 +572,10 @@ function renderYouTubeClips(container, clips) {
 
 function renderSelectedDate() {
   const elements = getElements();
-  const entry = state.entriesByDate.get(state.selectedDate);
+  const entry = getReaderEntry(state.selectedDate);
 
   elements.dateInput.value = state.selectedDate;
-  renderAdminPanel(entry);
+  renderAdminPanel(state.entriesByDate.get(state.selectedDate));
 
   if (!entry) {
     elements.entryCard.hidden = true;
@@ -561,7 +588,10 @@ function renderSelectedDate() {
   elements.emptyState.hidden = true;
   elements.entryCard.hidden = false;
 
-  elements.entryDate.textContent = formatDate(entry.date);
+  const selectedDateLabel = formatDate(state.selectedDate);
+  elements.entryDate.textContent = entry.date === state.selectedDate
+    ? selectedDateLabel
+    : `${selectedDateLabel} (lesson from ${entry.date.slice(0, 4)})`;
   elements.bomReference.textContent = entry.book_of_mormon_reference;
   elements.cfmReference.textContent = entry.come_follow_me_reference;
   elements.bomLink.href = entry.book_of_mormon_reference_url;

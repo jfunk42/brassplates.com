@@ -5,11 +5,14 @@ Come, Follow Me passages.
 
 The homepage shows one day at a time, defaults to the current date, supports previous/next
 day navigation, keeps the selected date in the URL for bookmarking, and includes a date
-picker plus inline scripture frames.
+picker plus inline scripture frames. When the selected date has no entry, the reader uses
+the same month and day from the closest available year in the four-year lesson cycle
+(preferring the earlier year in a tie). The selected date stays the same, and the reader
+labels the lesson's source year.
 
 Append `#admin` to the URL to open the in-browser admin tools. Admin mode uses
-`#admin/YYYYMMDD`, lets you edit the currently selected date, merge pasted JSON that replaces
-same-date entries, and submit the updated `cfm.json` through a GitHub pull request.
+`#admin/YYYYMMDD`, lets you edit only the selected date's own entry, merge pasted JSON that
+replaces same-date entries, and submit the updated `cfm.json` through a GitHub pull request.
 
 ## Admin publishing
 
