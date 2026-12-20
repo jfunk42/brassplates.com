@@ -224,10 +224,10 @@ function getElements() {
     cfmReference: document.querySelector("#cfm-reference"),
     bomLink: document.querySelector("#bom-link"),
     cfmLink: document.querySelector("#cfm-link"),
+    bomExcerpt: document.querySelector("#bom-excerpt"),
+    cfmExcerpt: document.querySelector("#cfm-excerpt"),
     entryThought: document.querySelector("#entry-thought"),
     emptyState: document.querySelector("#empty-state"),
-    bomFrame: document.querySelector("#bom-frame"),
-    cfmFrame: document.querySelector("#cfm-frame"),
     youtubeClips: document.querySelector("#youtube-clips"),
     youtubeClipsList: document.querySelector("#youtube-clips-list"),
     files: document.querySelector("#files"),
@@ -570,6 +570,22 @@ function renderYouTubeClips(container, clips) {
   }
 }
 
+function renderScriptureExcerpt(container, excerpt) {
+  container.hidden = !excerpt;
+  const source = container.querySelector("a");
+  container.querySelector("blockquote").textContent = excerpt?.text ?? "";
+  if (excerpt) {
+    const label = `Public domain source for ${excerpt.edition}`;
+    source.href = excerpt.source_url;
+    source.title = label;
+    source.setAttribute("aria-label", label);
+  } else {
+    source.removeAttribute("href");
+    source.removeAttribute("title");
+    source.removeAttribute("aria-label");
+  }
+}
+
 function renderSelectedDate() {
   const elements = getElements();
   const entry = getReaderEntry(state.selectedDate);
@@ -596,10 +612,10 @@ function renderSelectedDate() {
   elements.cfmReference.textContent = entry.come_follow_me_reference;
   elements.bomLink.href = entry.book_of_mormon_reference_url;
   elements.cfmLink.href = entry.come_follow_me_reference_url;
+  renderScriptureExcerpt(elements.bomExcerpt, entry.book_of_mormon_excerpt);
+  renderScriptureExcerpt(elements.cfmExcerpt, entry.come_follow_me_excerpt);
   elements.entryThought.textContent = entry.connecting_thought_text;
 
-  elements.bomFrame.src = entry.book_of_mormon_reference_url;
-  elements.cfmFrame.src = entry.come_follow_me_reference_url;
   elements.youtubeClips.hidden = entry.youtube_clips.length === 0;
   elements.files.hidden = entry.files.length === 0;
   renderYouTubeClips(elements.youtubeClipsList, entry.youtube_clips);
@@ -660,6 +676,29 @@ function normalizeResources(resources, fieldName) {
   });
 }
 
+function normalizeScriptureExcerpt(excerpt, reference, referenceUrl, label) {
+  if (excerpt === undefined) {
+    return undefined;
+  }
+  const fields = ["reference", "reference_url", "edition", "source_url", "text"];
+  if (!excerpt || fields.some((field) => typeof excerpt[field] !== "string" || !excerpt[field].trim())) {
+    throw new Error(`${label} excerpt requires a reference, reference URL, edition, source URL, and text.`);
+  }
+  if (excerpt.reference !== reference || excerpt.reference_url !== referenceUrl) {
+    return undefined;
+  }
+  let sourceUrl;
+  try {
+    sourceUrl = new URL(excerpt.source_url);
+  } catch (error) {
+    throw new Error(`${label} excerpt source must be an absolute HTTPS URL.`);
+  }
+  if (sourceUrl.protocol !== "https:") {
+    throw new Error(`${label} excerpt source must be an absolute HTTPS URL.`);
+  }
+  return Object.fromEntries(fields.map((field) => [field, excerpt[field].trim()]));
+}
+
 function normalizeEntry(entry, fallbackDate = null) {
   const normalizedEntry = {
     date: String(entry.date ?? fallbackDate ?? "").trim(),
@@ -688,6 +727,20 @@ function normalizeEntry(entry, fallbackDate = null) {
     new URL(normalizedEntry.come_follow_me_reference_url);
   } catch (error) {
     throw new Error(`Reference URLs must be valid absolute URLs for ${normalizedEntry.date}.`);
+  }
+
+  for (const passage of ["book_of_mormon", "come_follow_me"]) {
+    const referenceField = `${passage}_reference`;
+    const excerptField = `${passage}_excerpt`;
+    const excerpt = normalizeScriptureExcerpt(
+      entry[excerptField],
+      normalizedEntry[referenceField],
+      normalizedEntry[`${referenceField}_url`],
+      ENTRY_FIELD_LABELS[referenceField]
+    );
+    if (excerpt) {
+      normalizedEntry[excerptField] = excerpt;
+    }
   }
 
   return normalizedEntry;
@@ -793,6 +846,7 @@ function readResourceInputs(container, includesTitle = false) {
 
 function readAdminEntryForm() {
   const elements = getElements();
+  const existing = state.entriesByDate.get(state.selectedDate);
 
   return normalizeEntry({
     date: state.selectedDate,
@@ -803,6 +857,8 @@ function readAdminEntryForm() {
     connecting_thought_text: elements.adminThought.value,
     youtube_clips: readResourceInputs(elements.adminYouTubeClips),
     files: readResourceInputs(elements.adminFiles, true),
+    book_of_mormon_excerpt: existing?.book_of_mormon_excerpt,
+    come_follow_me_excerpt: existing?.come_follow_me_excerpt,
   });
 }
 
@@ -844,7 +900,7 @@ async function githubRequest(path, token, options = {}) {
   const response = await fetch(`${GITHUB_API_URL}${path}`, {
     method: options.method ?? "GET",
     headers: {
-      Accept: "application/vnd.github+json",
+      Accept: options.accept ?? "application/vnd.github+json",
       Authorization: `Bearer ${token}`,
       "X-GitHub-Api-Version": "2022-11-28",
       ...(options.body ? { "Content-Type": "application/json" } : {}),
@@ -901,7 +957,8 @@ async function updateEntriesFile(token, branch) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const existingFile = await githubRequest(
       `/repos/${GITHUB_OWNER}/${GITHUB_REPOSITORY}/contents/${filePath}?ref=${encodeURIComponent(branch)}`,
-      token
+      token,
+      { accept: "application/vnd.github.object+json" }
     );
 
     try {

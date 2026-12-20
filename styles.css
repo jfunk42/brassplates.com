@@ -491,19 +491,26 @@ h1 {
 }
 
 .reference-card {
-  display: block;
-  padding: 18px;
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--surface-alt);
+}
+
+.reference-link {
+  display: block;
+  padding: 18px;
+  border-radius: inherit;
   color: inherit;
   text-decoration: none;
 }
 
-.reference-card:hover,
-.reference-card:focus-visible {
+.reference-card:has(.reference-link:hover) {
   border-color: var(--accent);
-  outline: none;
+}
+
+.reference-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .reference-label {
@@ -516,8 +523,32 @@ h1 {
   text-transform: uppercase;
 }
 
-.reference-card strong {
+.reference-link strong {
+  color: var(--accent-dark);
   font-size: 1.1rem;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.reference-link:hover strong {
+  text-decoration-thickness: 2px;
+}
+
+.reference-excerpt {
+  margin: 0 18px 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.reference-excerpt blockquote {
+  margin: 0 0 12px;
+  line-height: 1.65;
+  white-space: pre-line;
+}
+
+.reference-source {
+  color: var(--accent-dark);
+  font-size: 0.85rem;
 }
 
 .entry-thought {
@@ -540,27 +571,10 @@ h1 {
   background: var(--surface-alt);
 }
 
-.iframe-grid {
+.reference-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 20px;
-}
-
-.iframe-card {
-  display: grid;
-  gap: 12px;
-}
-
-.study-frame {
-  width: 100%;
-  min-height: 640px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: #ffffff;
-}
-
-.iframe-reference {
-  height: 100%;
 }
 
 @media (max-width: 640px) {
@@ -598,9 +612,5 @@ h1 {
 
   .resource-editor-row {
     grid-template-columns: 1fr;
-  }
-
-  .study-frame {
-    min-height: 480px;
   }
 }

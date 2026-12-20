@@ -560,6 +560,10 @@ def apply_plan(plan, entries, lesson):
             updated = previous if previous is not None else {
                 "date": date, "youtube_clips": [], "files": [],
             }
+            for passage in ("book_of_mormon", "come_follow_me"):
+                if any(updated.get(field) != entry[field] for field in
+                       (f"{passage}_reference", f"{passage}_reference_url")):
+                    updated.pop(f"{passage}_excerpt", None)
             updated.update(entry)
             by_date[date] = updated
             changes.append(date)

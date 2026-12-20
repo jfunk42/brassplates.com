@@ -39,8 +39,11 @@ changes. Publishing is a real GitHub write, not a local preview.
   date. `state.entries` is the date-sorted working copy; `entriesByDate` and
   `availableDates` are derived through `rebuildEntriesState()`.
 - `renderSelectedDate()` updates the reader and admin form together. Scripture
-  URLs power both outbound links and inline iframes. Optional resources are
-  rendered separately; YouTube videos use paused `youtube-nocookie.com` embeds.
+  links open in a new tab, and optional excerpts render as plain text with edition
+  links. `scripts/import_cfm_excerpts.py` imports selected dates' public-domain
+  Gutenberg passages; other editions require verified text. Discard excerpts
+  when their references or URLs change. Optional resources render separately;
+  YouTube videos use paused `youtube-nocookie.com` embeds.
 - Admin edits and pasted JSON update in-memory entries through `upsertEntries()`.
   `publishedEntries` is the comparison baseline for the exact JSON review dialog;
   pending file uploads are held separately in a Map. Draft entries and uploads

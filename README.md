@@ -5,7 +5,8 @@ Come, Follow Me passages.
 
 The homepage shows one day at a time, defaults to the current date, supports previous/next
 day navigation, keeps the selected date in the URL for bookmarking, and includes a date
-picker plus inline scripture frames. When the selected date has no entry, the reader uses
+picker, official scripture links, and inline public-domain excerpts where available.
+When the selected date has no entry, the reader uses
 the same month and day from the closest available year in the four-year lesson cycle
 (preferring the earlier year in a tie). The selected date stays the same, and the reader
 labels the lesson's source year.
@@ -42,6 +43,27 @@ Add or edit entries in `data/cfm.json`. Each entry should include:
   Files can use an existing URL or be uploaded through admin mode. Uploads are stored in
   `data/files/`, limited to 1 MB, and overwrite an existing file with the same name.
   File `title` and `description` values are optional; the filename is shown when no title is set.
+
+### Import scripture excerpts
+
+The importer reads each selected date's official URLs to find verse numbers, then copies
+only those verses from the U.S. public-domain [Book of Mormon](https://www.gutenberg.org/ebooks/17)
+and [King James Bible](https://www.gutenberg.org/ebooks/10) texts at Project Gutenberg:
+
+```sh
+python3 scripts/import_cfm_excerpts.py --date 2026-12-20 --dry-run
+python3 scripts/import_cfm_excerpts.py --date 2026-12-20
+```
+
+Repeat `--date` to import several dates. Runs only change local data. The **PDS** link
+jumps to the book heading in Gutenberg's online edition; the exact verses are shown
+inline on Brass Plates. Unsupported passages
+are reported and keep their official links; the importer does not fetch Doctrine and
+Covenants, Pearl of Great Price, or modern documents. For a verified excerpt from another
+public-domain edition, add `book_of_mormon_excerpt` or `come_follow_me_excerpt` with the
+matching `reference` and `reference_url`, the `edition`, an HTTPS `source_url`, and `text`
+(one numbered verse per line). Check the edition's reuse rights and verify its wording and
+numbering before publishing. Excerpts are dropped when their reference or URL changes.
 
 ### Weekly alignment with Come, Follow Me
 

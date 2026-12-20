@@ -301,6 +301,21 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(result, existing)
         self.assertEqual(changes, [])
 
+    def test_changing_one_reference_discards_only_its_excerpt(self):
+        existing = entry("2026-12-07")
+        existing["book_of_mormon_excerpt"] = {"text": "Keep this."}
+        existing["come_follow_me_excerpt"] = {"text": "Discard this."}
+        proposed = plan([existing])
+        day = proposed["days"][0]
+        day["action"] = "update"
+        day["entry"]["come_follow_me_reference"] = "Haggai 1:6"
+        day["entry"]["come_follow_me_reference_url"] = day["entry"]["come_follow_me_reference_url"].replace(
+            "id=5#p5", "id=6#p6"
+        )
+        updated, _ = align.apply_plan(proposed, [existing], lesson())
+        self.assertEqual(updated[0]["book_of_mormon_excerpt"], existing["book_of_mormon_excerpt"])
+        self.assertNotIn("come_follow_me_excerpt", updated[0])
+
     def test_invalid_plans_fail_before_updating(self):
         missing = plan()
         missing["days"].pop()
