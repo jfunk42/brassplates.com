@@ -157,6 +157,7 @@ function updateSelectedDateUrl(replace = false) {
 function syncSelectedDateFromUrl() {
   const requestedAdminMode = getRequestedAdminMode();
   const requestedDate = getRequestedDate();
+  const nextDate = requestedDate ?? (requestedAdminMode ? state.selectedDate : getTodayIsoDate());
   let shouldRender = false;
 
   if (requestedAdminMode !== state.adminMode) {
@@ -164,8 +165,8 @@ function syncSelectedDateFromUrl() {
     shouldRender = true;
   }
 
-  if (requestedDate && requestedDate !== state.selectedDate) {
-    state.selectedDate = requestedDate;
+  if (nextDate !== state.selectedDate) {
+    state.selectedDate = nextDate;
     shouldRender = true;
   }
 

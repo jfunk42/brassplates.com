@@ -61,6 +61,28 @@ test("changing to a passage without an excerpt clears the previously displayed t
   assert.equal(source["aria-label"], undefined);
 });
 
+test("returning to the bare reader URL renders today's date", () => {
+  const location = new URL("https://brassplates.com/#20240103");
+  const renderedDates = [];
+  const { syncSelectedDateFromUrl, today } = runInNewContext(`${script}
+    renderSelectedDate = () => renderedDates.push(state.selectedDate);
+    getTodayIsoDate = () => "2026-12-26";
+    ({ syncSelectedDateFromUrl, today: getTodayIsoDate() });
+  `, {
+    document: { querySelector: () => null },
+    fetch: () => new Promise(() => {}),
+    window: { location },
+    renderedDates,
+    URL,
+  });
+
+  syncSelectedDateFromUrl();
+  location.hash = "";
+  syncSelectedDateFromUrl();
+  syncSelectedDateFromUrl();
+  assert.deepEqual(renderedDates, ["2024-01-03", today]);
+});
+
 test("publishing uses object metadata to get the SHA without inline dataset content", async () => {
   const requests = [];
   const update = runInNewContext(`${script}\nupdateEntriesFile`, {
