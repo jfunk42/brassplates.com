@@ -22,9 +22,14 @@ const GITHUB_REPOSITORY = "brassplates.com";
 const GITHUB_MAIN_BRANCH = "main";
 const GITHUB_PAT_STORAGE_KEY = "brassplates.githubPat";
 const MAX_UPLOAD_BYTES = 1024 * 1024;
+const READER_REFRESH_INTERVAL_MS = 60_000;
 const DIRECT_PUSH_USERS = [
   "jfunk42",
 ];
+
+let downloadedEntries;
+let readerRefreshInProgress = false;
+let lastReaderRefresh = -Infinity;
 
 class GitHubApiError extends Error {
   constructor(message, status, documentationUrl = null) {
@@ -172,6 +177,7 @@ function syncSelectedDateFromUrl() {
 
   if (shouldRender) {
     renderSelectedDate();
+    refreshMissingReaderExcerpts();
     trackDateView(state.selectedDate);
   }
 
@@ -587,6 +593,11 @@ function renderScriptureExcerpt(container, excerpt) {
   }
 }
 
+function renderReaderExcerpts(elements, entry) {
+  renderScriptureExcerpt(elements.bomExcerpt, entry.book_of_mormon_excerpt);
+  renderScriptureExcerpt(elements.cfmExcerpt, entry.come_follow_me_excerpt);
+}
+
 function renderSelectedDate() {
   const elements = getElements();
   const entry = getReaderEntry(state.selectedDate);
@@ -613,8 +624,7 @@ function renderSelectedDate() {
   elements.cfmReference.textContent = entry.come_follow_me_reference;
   elements.bomLink.href = entry.book_of_mormon_reference_url;
   elements.cfmLink.href = entry.come_follow_me_reference_url;
-  renderScriptureExcerpt(elements.bomExcerpt, entry.book_of_mormon_excerpt);
-  renderScriptureExcerpt(elements.cfmExcerpt, entry.come_follow_me_excerpt);
+  renderReaderExcerpts(elements, entry);
   elements.entryThought.textContent = entry.connecting_thought_text;
 
   elements.youtubeClips.hidden = entry.youtube_clips.length === 0;
@@ -1201,6 +1211,9 @@ function handleAdminMerge() {
 function setSelectedDate(nextDate, { replaceHistory = false, skipHistory = false } = {}) {
   state.selectedDate = nextDate;
   renderSelectedDate();
+  if (!replaceHistory) {
+    refreshMissingReaderExcerpts();
+  }
   trackDateView(nextDate);
 
   if (!skipHistory) {
@@ -1265,27 +1278,85 @@ function attachEventHandlers() {
 
   window.addEventListener("popstate", syncSelectedDateFromUrl);
   window.addEventListener("hashchange", syncSelectedDateFromUrl);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      restoreReaderExcerpts();
+    }
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      restoreReaderExcerpts();
+    }
+  });
+}
+
+async function fetchEntries() {
+  const response = await fetch("./data/cfm.json", { cache: "no-store" });
+  if (!response.ok) {
+    throw new Error(`Failed to load entries: ${response.status}`);
+  }
+
+  const entries = await response.json();
+  if (!Array.isArray(entries)) {
+    throw new Error("Entries payload must be an array.");
+  }
+
+  return entries.map((entry) => normalizeEntry(entry));
+}
+
+function applyDownloadedEntries(entries) {
+  rebuildEntriesState(entries);
+  downloadedEntries = state.entries;
+  state.publishedEntries = cloneEntries(state.entries);
+}
+
+function restoreReaderExcerpts() {
+  if (state.adminMode) {
+    return;
+  }
+  const entry = getReaderEntry(state.selectedDate);
+  if (entry) {
+    renderReaderExcerpts(getElements(), entry);
+    refreshMissingReaderExcerpts();
+  }
+}
+
+async function refreshMissingReaderExcerpts() {
+  // Do not replace a working copy changed by the admin editor.
+  if (state.adminMode || state.entries !== downloadedEntries || readerRefreshInProgress
+      || Date.now() - lastReaderRefresh < READER_REFRESH_INTERVAL_MS) {
+    return;
+  }
+  const entry = getReaderEntry(state.selectedDate);
+  if (!entry || (entry.book_of_mormon_excerpt && entry.come_follow_me_excerpt)) {
+    return;
+  }
+
+  readerRefreshInProgress = true;
+  try {
+    const entries = await fetchEntries();
+    if (state.adminMode || state.entries !== downloadedEntries) {
+      return;
+    }
+    const previousEntry = getReaderEntry(state.selectedDate);
+    applyDownloadedEntries(entries);
+    if (JSON.stringify(getReaderEntry(state.selectedDate)) !== JSON.stringify(previousEntry)) {
+      renderSelectedDate();
+    }
+  } catch (error) {
+    // Keep the current reading visible if a background fetch fails.
+    console.warn("Could not refresh scripture excerpts.", error);
+  } finally {
+    readerRefreshInProgress = false;
+    lastReaderRefresh = Date.now();
+  }
 }
 
 async function loadEntries() {
   const elements = getElements();
 
   try {
-    const response = await fetch("./data/cfm.json", { cache: "no-store" });
-
-    if (!response.ok) {
-      throw new Error(`Failed to load entries: ${response.status}`);
-    }
-
-    const entries = await response.json();
-
-    if (!Array.isArray(entries)) {
-      throw new Error("Entries payload must be an array.");
-    }
-
-    const normalizedEntries = entries.map((entry) => normalizeEntry(entry));
-    rebuildEntriesState(normalizedEntries);
-    state.publishedEntries = cloneEntries(state.entries);
+    applyDownloadedEntries(await fetchEntries());
     state.adminMode = getRequestedAdminMode();
 
     state.selectedDate = getInitialSelectedDate(state.availableDates);

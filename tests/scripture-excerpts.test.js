@@ -83,6 +83,45 @@ test("returning to the bare reader URL renders today's date", () => {
   assert.deepEqual(renderedDates, ["2024-01-03", today]);
 });
 
+test("navigation recovers missing excerpts from a newer dataset without reloading or changing dates", async () => {
+  const later = { ...entry, date: "2026-12-21" };
+  const stale = [entry, later].map(({ book_of_mormon_excerpt, ...reading }) => reading);
+  const rendered = [];
+  let finishFetch;
+  let requests = 0;
+  const reader = runInNewContext(`${script.replace(/\nloadEntries\(\);\s*$/, "")}
+    renderSelectedDate = () => {
+      const entry = getReaderEntry(state.selectedDate);
+      recordRender(state.selectedDate, entry.book_of_mormon_excerpt?.text);
+    };
+    ({ applyDownloadedEntries, setSelectedDate });
+  `, {
+    URL,
+    recordRender: (date, text) => rendered.push([date, text]),
+    window: {},
+    fetch() {
+      requests += 1;
+      return new Promise((resolve) => { finishFetch = resolve; });
+    },
+  });
+
+  reader.applyDownloadedEntries(stale.map((reading) => normalizeEntry(reading)));
+  reader.setSelectedDate(entry.date, { skipHistory: true });
+  reader.setSelectedDate(later.date, { skipHistory: true });
+  assert.equal(requests, 1);
+  finishFetch({ ok: true, json: async () => [entry, later] });
+  await new Promise(setImmediate);
+
+  assert.deepEqual(rendered, [
+    [entry.date, undefined],
+    [later.date, undefined],
+    [later.date, excerpt.text],
+  ]);
+  reader.setSelectedDate(entry.date, { skipHistory: true });
+  assert.deepEqual(rendered.at(-1), [entry.date, excerpt.text]);
+  assert.equal(requests, 1);
+});
+
 test("publishing uses object metadata to get the SHA without inline dataset content", async () => {
   const requests = [];
   const update = runInNewContext(`${script}\nupdateEntriesFile`, {
