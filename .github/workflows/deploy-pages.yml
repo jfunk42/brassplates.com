@@ -25,13 +25,27 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check out the memorization project
+        uses: actions/checkout@v4
+        with:
+          repository: jfunk42/memorize
+          ref: main
+          path: .memorize-source
+          persist-credentials: false
+
+      - name: Assemble the site
+        run: |
+          mkdir -p "$RUNNER_TEMP/brassplates/memorize"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/brassplates"
+          cp .memorize-source/{index.html,styles.css,app.js,practice.mjs,passages.json} "$RUNNER_TEMP/brassplates/memorize/"
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: ${{ runner.temp }}/brassplates
 
       - name: Deploy to GitHub Pages
         id: deployment

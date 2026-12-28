@@ -74,6 +74,11 @@ h1 {
   font-size: 1.1rem;
 }
 
+.lead a {
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .details {
   margin-top: 28px;
 }
