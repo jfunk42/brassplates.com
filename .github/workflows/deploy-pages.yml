@@ -33,11 +33,20 @@ jobs:
           path: .memorize-source
           persist-credentials: false
 
+      - name: Check out the Names of Jesus project
+        uses: actions/checkout@v4
+        with:
+          repository: jfunk42/names-of-jesus
+          ref: main
+          path: .names-of-jesus-source
+          persist-credentials: false
+
       - name: Assemble the site
         run: |
-          mkdir -p "$RUNNER_TEMP/brassplates/memorize"
+          mkdir -p "$RUNNER_TEMP/brassplates/memorize" "$RUNNER_TEMP/brassplates/names-of-jesus"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/brassplates"
           cp .memorize-source/{index.html,styles.css,app.js,practice.mjs,passages.json} "$RUNNER_TEMP/brassplates/memorize/"
+          cp .names-of-jesus-source/{index.html,styles.css} "$RUNNER_TEMP/brassplates/names-of-jesus/"
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
